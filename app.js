@@ -171,6 +171,9 @@ async function release(id){
 }
 
 // ---- new round: old entries are ignored by round number ----
+// the reset button is only shown on the admin address (#yonetici); this hides it, it is not real security
+const syncAdmin = () => { $('adminFoot').hidden = location.hash !== '#yonetici'; };
+syncAdmin(); addEventListener('hashchange', syncAdmin);
 $('resetBtn').addEventListener('click', () => { $('resetConfirm').hidden = false; });
 $('resetNo').addEventListener('click', () => { $('resetConfirm').hidden = true; });
 $('resetYes').addEventListener('click', async () => {
