@@ -1,0 +1,191 @@
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
+import { getDatabase, ref, onValue, set, update, remove, runTransaction } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js";
+import { firebaseConfig } from "./firebase-config.js";
+
+const TOTAL = 604; // pages in the mushaf
+const $ = id => document.getElementById(id);
+const norm = s => (s || '').trim().toLowerCase();
+const todayStr = () => new Date().toLocaleDateString('sv');
+const myName = () => $('myname').value.trim();
+
+let db = null, round = 1, A = {}, logs = [], loaded = false;
+
+function el(tag, cls, text){ const e = document.createElement(tag); if(cls) e.className = cls; if(text != null) e.textContent = text; return e; }
+function toast(msg){ const t = $('toast'); t.textContent = msg; t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => { t.hidden = true; }, 2800); }
+const rid = () => Date.now() + '_' + Math.random().toString(36).slice(2, 6);
+
+try{ const s = localStorage.getItem('hatim-name'); if(s) $('myname').value = s; }catch(e){}
+$('myname').addEventListener('input', () => {
+  $('myname').classList.remove('need');
+  try{ localStorage.setItem('hatim-name', myName()); }catch(e){}
+  render();
+});
+[5, 10, 20, 30].forEach(n => {
+  const c = el('button', 'chip', n + ' sayfa'); c.type = 'button';
+  c.addEventListener('click', () => { $('count').value = n; });
+  $('chips').appendChild(c);
+});
+
+const len = a => a.end - a.start + 1;
+const isMine = a => myName() !== '' && norm(a.name) === norm(myName());
+const allocsOf = (all, r) => Object.values(all).filter(a => a && a.round === r).sort((x, y) => x.start - y.start);
+const allocs = () => allocsOf(A, round);
+
+function pageStates(){ // 0 free, 1 taken, 2 read, 3 mine unread
+  const st = new Array(TOTAL + 2).fill(0);
+  allocs().forEach(a => { for(let p = a.start; p <= a.end; p++){ const read = p < a.start + (a.read || 0); st[p] = read ? 2 : (isMine(a) ? 3 : 1); } });
+  return st;
+}
+function freeRanges(all, r){
+  const used = new Array(TOTAL + 2).fill(false);
+  allocsOf(all, r).forEach(a => { for(let p = a.start; p <= a.end; p++) used[p] = true; });
+  const out = []; let s = 0;
+  for(let p = 1; p <= TOTAL + 1; p++){
+    if(p <= TOTAL && !used[p]){ if(!s) s = p; }
+    else if(s){ out.push([s, p - 1]); s = 0; }
+  }
+  return out;
+}
+
+function render(){
+  const st = pageStates();
+  const cls = ['s-free', 's-taken', 's-read', 's-mine'];
+  const strip = $('strip'); strip.textContent = '';
+  let p = 1;
+  while(p <= TOTAL){ let q = p; while(q + 1 <= TOTAL && st[q + 1] === st[p]) q++; const seg = el('i', cls[st[p]]); seg.style.width = ((q - p + 1) / TOTAL * 100) + '%'; strip.appendChild(seg); p = q + 1; }
+  let read = 0, free = 0; for(let i = 1; i <= TOTAL; i++){ if(st[i] === 2) read++; if(st[i] === 0) free++; }
+  const today = todayStr(), rl = logs.filter(l => l.round === round);
+  const tp = rl.filter(l => l.date === today).reduce((a, l) => a + l.pages, 0);
+  $('roundlabel').textContent = 'Hatim #' + round;
+  $('st-read').textContent = read; $('st-free').textContent = free; $('st-today').textContent = Math.max(0, tp);
+  $('allDone').hidden = read < TOTAL;
+  renderMine(); renderPeople(rl, today); renderLog(rl);
+}
+
+function renderMine(){
+  const box = $('mine'); box.textContent = '';
+  const list = allocs().filter(isMine);
+  if(!list.length){ box.appendChild(el('div', 'empty', myName() ? 'Henüz sayfa almadın. Yukarıdan bir sayı seç.' : 'Önce adını yaz, sonra sayfa al.')); return; }
+  list.forEach(a => {
+    const L = len(a), r = a.read || 0, fin = r >= L;
+    const c = el('div', 'mine' + (fin ? ' fin' : ''));
+    const top = el('div', 'top');
+    top.appendChild(el('span', 'rng', 'Sayfa ' + (L === 1 ? a.start : a.start + '–' + a.end)));
+    top.appendChild(el('span', 'cnt', fin ? '✓ bitti' : r + ' / ' + L + ' okundu'));
+    c.appendChild(top);
+    const mb = el('div', 'mbar'); const f = el('i'); f.style.width = (r / L * 100) + '%'; mb.appendChild(f); c.appendChild(mb);
+    if(!fin){
+      const row = el('div', 'btns');
+      [['−1', -1], ['+1', 1], ['+5', 5], ['+10', 10]].forEach(([lbl, d]) => {
+        const b = el('button', 'btn sm ghost', lbl); b.type = 'button'; b.disabled = !loaded || (d < 0 && r <= 0) || (d > 0 && r >= L);
+        b.addEventListener('click', () => addPages(a.id, d)); row.appendChild(b);
+      });
+      const all = el('button', 'btn sm', 'Hepsi bitti'); all.type = 'button'; all.disabled = !loaded;
+      all.addEventListener('click', () => addPages(a.id, L - r)); row.appendChild(all);
+      const rel = el('button', 'btn sm warn', 'Kalanını bırak'); rel.type = 'button'; rel.disabled = !loaded;
+      rel.addEventListener('click', () => release(a.id)); row.appendChild(rel);
+      c.appendChild(row);
+    }
+    box.appendChild(c);
+  });
+}
+
+function renderPeople(rl, today){
+  const people = new Map();
+  const get = name => { const k = norm(name); if(!people.has(k)) people.set(k, {name, got: 0, read: 0, today: 0}); return people.get(k); };
+  allocs().forEach(a => { const p = get(a.name); p.got += len(a); p.read += a.read || 0; });
+  rl.forEach(l => { if(l.date === today) get(l.name).today += l.pages; });
+  const box = $('people'); box.textContent = '';
+  if(!people.size){ box.appendChild(el('div', 'empty', 'Henüz kimse sayfa almadı. İlk alan sen ol.')); return; }
+  const tb = el('table'), hr = el('tr');
+  [['İsim', ''], ['Aldığı', 'n'], ['Okuduğu', 'n'], ['Bugün', 'n']].forEach(([x, c]) => hr.appendChild(el('th', c, x)));
+  tb.appendChild(hr);
+  [...people.values()].sort((a, b) => b.read - a.read).forEach(p => {
+    const r = el('tr');
+    r.appendChild(el('td', '', p.name));
+    r.appendChild(el('td', 'n', String(p.got)));
+    r.appendChild(el('td', 'n', String(p.read)));
+    r.appendChild(el('td', 'n' + (p.today > 0 ? ' today' : ''), p.today > 0 ? '+' + p.today : '0'));
+    tb.appendChild(r);
+  });
+  box.appendChild(tb);
+}
+
+function renderLog(rl){
+  const ul = $('log'); ul.textContent = '';
+  const items = rl.slice().sort((a, b) => b.ts - a.ts).slice(0, 12);
+  if(!items.length){ ul.appendChild(el('li', 'empty', 'Henüz kayıt yok.')); return; }
+  items.forEach(l => {
+    const li = el('li'); li.appendChild(el('span', '', l.name + ' · ' + (l.pages > 0 ? '+' : '') + l.pages + ' sayfa'));
+    const d = new Date(l.ts);
+    const lab = l.date === todayStr() ? 'bugün ' : d.toLocaleDateString('tr-TR', {day: 'numeric', month: 'short'}) + ' ';
+    li.appendChild(el('span', 't', lab + d.toLocaleTimeString('tr-TR', {hour: '2-digit', minute: '2-digit'})));
+    ul.appendChild(li);
+  });
+}
+
+// ---- writes ----
+$('takeBtn').addEventListener('click', claim);
+async function claim(){
+  const n = myName();
+  if(!n){ $('myname').classList.add('need'); $('myname').focus(); toast('Önce adını yaz'); return; }
+  if(!loaded){ toast('Bağlantı henüz hazır değil'); return; }
+  let want = Math.floor(Number($('count').value));
+  if(!(want >= 1)){ toast('Kaç sayfa alacağını yaz'); return; }
+  want = Math.min(want, TOTAL);
+  const base = rid(), r = round, ts = Date.now();
+  try{
+    // atomic: the free pages are computed inside the transaction, so two people can never get the same pages
+    const res = await runTransaction(ref(db, 'alloc'), cur => {
+      const all = cur || {};
+      let left = want, i = 0; const out = Object.assign({}, all);
+      for(const [s, e] of freeRanges(all, r)){
+        if(left <= 0) break;
+        const take = Math.min(left, e - s + 1), id = base + '_' + i++;
+        out[id] = {id, name: n, start: s, end: s + take - 1, read: 0, round: r, ts};
+        left -= take;
+      }
+      if(i === 0) return; // nothing free: abort
+      return out;
+    });
+    toast(res.committed ? 'Sayfalar sana verildi' : 'Boş sayfa kalmadı');
+  }catch(e){ toast('Kaydedilemedi, tekrar dene'); }
+}
+async function addPages(id, delta){
+  const a = A[id]; if(!a || !isMine(a)) return;
+  const next = Math.max(0, Math.min(len(a), (a.read || 0) + delta)), d = next - (a.read || 0);
+  if(!d) return;
+  try{
+    await update(ref(db, 'alloc/' + id), {read: next});
+    await set(ref(db, 'log/' + rid()), {name: a.name, pages: d, date: todayStr(), round, ts: Date.now()});
+    if(next >= len(a)) toast('Bitti, Allah kabul etsin');
+  }catch(e){ toast('Kaydedilemedi, tekrar dene'); }
+}
+async function release(id){
+  const a = A[id]; if(!a || !isMine(a)) return;
+  try{
+    if((a.read || 0) <= 0) await remove(ref(db, 'alloc/' + id));
+    else await update(ref(db, 'alloc/' + id), {end: a.start + a.read - 1});
+    toast('Kalan sayfalar bırakıldı');
+  }catch(e){ toast('Kaydedilemedi, tekrar dene'); }
+}
+
+// ---- new round: old entries are ignored by round number ----
+$('resetBtn').addEventListener('click', () => { $('resetConfirm').hidden = false; });
+$('resetNo').addEventListener('click', () => { $('resetConfirm').hidden = true; });
+$('resetYes').addEventListener('click', async () => {
+  try{ await set(ref(db, 'meta/round'), round + 1); $('resetConfirm').hidden = true; toast('Yeni hatim başladı'); }
+  catch(e){ toast('Kaydedilemedi, tekrar dene'); }
+});
+
+// ---- live data ----
+render();
+if(String(firebaseConfig.apiKey).startsWith('PASTE')){
+  toast('firebase-config.js henüz doldurulmadı');
+}else{
+  db = getDatabase(initializeApp(firebaseConfig));
+  const timer = setTimeout(() => { if(!loaded) toast('Bağlantı kurulamadı. Sayfayı yenile.'); }, 10000);
+  onValue(ref(db, 'meta/round'), s => { round = s.val() || 1; render(); });
+  onValue(ref(db, 'alloc'), s => { A = s.val() || {}; loaded = true; clearTimeout(timer); render(); });
+  onValue(ref(db, 'log'), s => { logs = Object.values(s.val() || {}).filter(x => x && typeof x.pages === 'number'); render(); });
+}

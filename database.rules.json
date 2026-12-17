@@ -1,0 +1,8 @@
+{
+  "rules": {
+    ".read": false,
+    "meta": { ".read": true, ".write": true },
+    "alloc": { ".read": true, ".write": true },
+    "log": { ".read": true, ".write": true }
+  }
+}
