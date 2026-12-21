@@ -20,7 +20,7 @@ $('myname').addEventListener('input', () => {
   try{ localStorage.setItem('hatim-name', myName()); }catch(e){}
   render();
 });
-[5, 10, 20, 30].forEach(n => {
+[1, 5, 10, 20].forEach(n => {
   const c = el('button', 'chip', n === 20 ? '1 cüz' : n + ' sayfa'); c.type = 'button';
   c.addEventListener('click', () => { $('count').value = n; });
   $('chips').appendChild(c);
