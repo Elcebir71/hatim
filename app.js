@@ -21,7 +21,7 @@ $('myname').addEventListener('input', () => {
   render();
 });
 [5, 10, 20, 30].forEach(n => {
-  const c = el('button', 'chip', n + ' sayfa'); c.type = 'button';
+  const c = el('button', 'chip', n === 20 ? '1 cüz' : n + ' sayfa'); c.type = 'button';
   c.addEventListener('click', () => { $('count').value = n; });
   $('chips').appendChild(c);
 });
@@ -84,6 +84,11 @@ function renderMine(){
       all.addEventListener('click', () => addPages(a.id, L - r)); row.appendChild(all);
       const rel = el('button', 'btn sm warn', 'Kalanını bırak'); rel.type = 'button'; rel.disabled = !loaded;
       rel.addEventListener('click', () => release(a.id)); row.appendChild(rel);
+      c.appendChild(row);
+    }else{
+      const row = el('div', 'btns');
+      const undo = el('button', 'btn sm ghost', '↩ Geri al'); undo.type = 'button'; undo.disabled = !loaded;
+      undo.addEventListener('click', () => undoFinish(a.id)); row.appendChild(undo);
       c.appendChild(row);
     }
     box.appendChild(c);
@@ -156,10 +161,18 @@ async function addPages(id, delta){
   const next = Math.max(0, Math.min(len(a), (a.read || 0) + delta)), d = next - (a.read || 0);
   if(!d) return;
   try{
-    await update(ref(db, 'alloc/' + id), {read: next});
+    // prev: the count before the finishing step, so "Geri al" can return to it
+    await update(ref(db, 'alloc/' + id), {read: next, prev: next >= len(a) ? (a.read || 0) : null});
     await set(ref(db, 'log/' + rid()), {name: a.name, pages: d, date: todayStr(), round, ts: Date.now()});
     if(next >= len(a)) toast('Bitti, Allah kabul etsin');
+    else if(a.read >= len(a)) toast('Geri alındı');
   }catch(e){ toast('Kaydedilemedi, tekrar dene'); }
+}
+function undoFinish(id){
+  const a = A[id]; if(!a || (a.read || 0) < len(a)) return;
+  // no prev (finished before this feature, or by releasing the rest): step back one page
+  const back = typeof a.prev === 'number' && a.prev < len(a) ? a.prev : len(a) - 1;
+  return addPages(id, back - a.read);
 }
 async function release(id){
   const a = A[id]; if(!a || !isMine(a)) return;
