@@ -26,6 +26,23 @@ $('myname').addEventListener('input', () => {
   $('chips').appendChild(c);
 });
 
+// surahs with their first page in the Diyanet mushaf (printed page numbers); "+" = starts below the end of the previous surah
+// page data: github.com/alperenugus/Kuran (CC BY 4.0)
+const SURAHS = `Fâtiha 1, Bakara 1+, Âl-i İmrân 49, Nisâ 76, Mâide 105+, En'âm 127, A'râf 150, Enfâl 176, Tevbe 186, Yûnus 207,
+Hûd 220+, Yûsuf 234+, Ra'd 248, İbrâhim 254+, Hicr 261, Nahl 266+, İsrâ 281, Kehf 292+, Meryem 304, Tâhâ 311+,
+Enbiyâ 321, Hac 331, Mü'minûn 341, Nûr 349, Furkân 358+, Şuarâ 366, Neml 376, Kasas 384+, Ankebût 395+, Rûm 403+,
+Lokmân 410, Secde 414, Ahzâb 417, Sebe' 427, Fâtır 433+, Yâsîn 439+, Sâffât 445, Sâd 452, Zümer 457+, Mü'min 466+,
+Fussilet 476, Şûrâ 482, Zuhruf 488+, Duhân 495, Câsiye 498, Ahkâf 501+, Muhammed 506, Fetih 510, Hucurât 514+, Kâf 517,
+Zâriyât 519+, Tûr 522+, Necm 525, Kamer 527+, Rahmân 530+, Vâkıa 533+, Hadîd 536+, Mücâdele 541, Haşr 544+, Mümtehine 548,
+Saf 550+, Cuma 552, Münâfikûn 553+, Teğâbün 555, Talâk 557, Tahrîm 559, Mülk 561, Kalem 563+, Hâkka 565+, Meâric 567+,
+Nûh 569+, Cin 571, Müzzemmil 573, Müddessir 574+, Kıyâme 576+, İnsan 577+, Mürselât 579+, Nebe' 581, Nâziât 582+, Abese 584,
+Tekvîr 585+, İnfitâr 586+, Mutaffifîn 587, İnşikâk 588+, Bürûc 589+, Târık 590+, A'lâ 591, Gâşiye 591+, Fecr 592+, Beled 593+,
+Şems 594+, Leyl 595, Duhâ 595+, İnşirâh 596+, Tîn 596+, Alak 597+, Kadir 598, Beyyine 598+, Zilzâl 599, Âdiyât 599+,
+Kâria 600, Tekâsür 600+, Asr 601, Hümeze 601+, Fîl 601+, Kureyş 602, Mâûn 602+, Kevser 602+, Kâfirûn 603, Nasr 603+,
+Tebbet 603+, İhlâs 604, Felak 604+, Nâs 604+`.split(/,\s*/).map(s => { const m = s.match(/^(.+) (\d+)(\+?)$/); return {name: m[1], page: +m[2], mid: m[3] === '+'}; });
+const lastSurah = p => SURAHS.filter(s => s.page <= p).pop().name;
+const firstSurah = p => (SURAHS.find(s => s.page === p && !s.mid) || SURAHS.filter(s => s.page < p).pop()).name;
+
 const len = a => a.end - a.start + 1;
 const isMine = a => myName() !== '' && norm(a.name) === norm(myName());
 const allocsOf = (all, r) => Object.values(all).filter(a => a && a.round === r).sort((x, y) => x.start - y.start);
@@ -73,6 +90,8 @@ function renderMine(){
     top.appendChild(el('span', 'rng', 'Sayfa ' + (L === 1 ? a.start : a.start + '–' + a.end)));
     top.appendChild(el('span', 'cnt', fin ? '✓ bitti' : r + ' / ' + L + ' okundu'));
     c.appendChild(top);
+    const s1 = firstSurah(a.start), s2 = lastSurah(a.end);
+    c.appendChild(el('div', 'sure', s1 === s2 ? 'Sure: ' + s1 : 'Başlangıç: ' + s1 + ' · Bitiş: ' + s2));
     const mb = el('div', 'mbar'); const f = el('i'); f.style.width = (r / L * 100) + '%'; mb.appendChild(f); c.appendChild(mb);
     if(!fin){
       const row = el('div', 'btns');
