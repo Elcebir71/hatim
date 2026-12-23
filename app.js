@@ -43,6 +43,13 @@ Tebbet 603+, İhlâs 604, Felak 604+, Nâs 604+`.split(/,\s*/).map(s => { const 
 const lastSurah = p => SURAHS.filter(s => s.page <= p).pop().name;
 const firstSurah = p => (SURAHS.find(s => s.page === p && !s.mid) || SURAHS.filter(s => s.page < p).pop()).name;
 
+// the 14 prostration verses (tilavet secdesi) by page
+const SECDE = {175: "A'râf 206", 250: "Ra'd 15", 271: "Nahl 50", 292: "İsrâ 109", 308: "Meryem 58", 333: "Hac 18", 364: "Furkân 60", 378: "Neml 26", 415: "Secde 15", 453: "Sâd 24", 479: "Fussilet 38", 527: "Necm 62", 589: "İnşikâk 21", 597: "Alak 19"};
+const secdeIn = (from, to) => Object.keys(SECDE).map(Number).filter(p => p >= from && p <= to);
+const secdeText = p => p + '. sayfa (' + SECDE[p] + ')';
+// alloc.secde[page]: false = page read, prostration still to do; true = done
+const secdeWaiting = a => secdeIn(a.start, a.start + (a.read || 0) - 1).filter(p => a.secde && a.secde[p] === false);
+
 const len = a => a.end - a.start + 1;
 const isMine = a => myName() !== '' && norm(a.name) === norm(myName());
 const allocsOf = (all, r) => Object.values(all).filter(a => a && a.round === r).sort((x, y) => x.start - y.start);
@@ -112,6 +119,13 @@ function renderMine(){
     c.appendChild(top);
     const s1 = firstSurah(a.start), s2 = lastSurah(a.end);
     c.appendChild(el('div', 'sure', s1 === s2 ? 'Sure: ' + s1 : 'Başlangıç: ' + s1 + ' · Bitiş: ' + s2));
+    const ahead = secdeIn(a.start + r, a.end);
+    if(ahead.length) c.appendChild(el('div', 'secde', '۩ Secde ayeti var: ' + ahead.map(secdeText).join(', ')));
+    secdeWaiting(a).forEach(p => {
+      const w = el('div', 'secde wait'); w.appendChild(el('span', '', '۩ Tilavet secdesi bekliyor: ' + secdeText(p)));
+      const ok = el('button', 'btn sm', 'Yaptım'); ok.type = 'button'; ok.disabled = !loaded;
+      ok.addEventListener('click', () => secdeDone(a.id, [p])); w.appendChild(ok); c.appendChild(w);
+    });
     const mb = el('div', 'mbar'); const f = el('i'); f.style.width = (r / L * 100) + '%'; mb.appendChild(f); c.appendChild(mb);
     if(!fin){
       const next = a.start + r; // first unread page
@@ -197,6 +211,11 @@ async function claim(){
       if(i === 0) return; // nothing free: abort
       return out;
     });
+    if(res.committed){
+      const mine = Object.values(res.snapshot.val() || {}).filter(a => a && String(a.id).startsWith(base + '_'));
+      const pages = mine.flatMap(a => secdeIn(a.start, a.end)).sort((x, y) => x - y);
+      if(pages.length) openSecde('Secde ayeti var', 'Aldığın sayfalarda secde ayeti var: ' + pages.map(secdeText).join(', ') + '. Okuduğunda tilavet secdesi yapman gerekiyor.', null);
+    }
     toast(res.committed ? 'Sayfalar sana verildi' : wait ? 'Önce elindeki ' + wait + ' sayfayı bitir' : 'Boş sayfa kalmadı');
   }catch(e){ toast('Kaydedilemedi, tekrar dene'); }
 }
@@ -206,11 +225,23 @@ async function addPages(id, delta){
   if(!d) return;
   try{
     // prev: the count before the finishing step, so "Geri al" can return to it
-    await update(ref(db, 'alloc/' + id), {read: next, prev: next >= len(a) ? (a.read || 0) : null});
+    const change = {read: next, prev: next >= len(a) ? (a.read || 0) : null};
+    const secde = d > 0 ? secdeIn(a.start + next - d, a.start + next - 1) : []; // prostration pages read in this step
+    secde.forEach(p => { change['secde/' + p] = false; });
+    if(d < 0) secdeIn(a.start + next, a.end).forEach(p => { change['secde/' + p] = null; }); // unread again: forget the answer
+    await update(ref(db, 'alloc/' + id), change);
     await set(ref(db, 'log/' + rid()), {name: a.name, pages: d, date: todayStr(), round, ts: Date.now()});
     if(next >= len(a)) toast('Bitti, Allah kabul etsin');
     else if(a.read >= len(a)) toast('Geri alındı');
+    if(secde.length) openSecde('Tilavet secdesi yaptın mı?', 'Okuduğun yerde secde ayeti vardı: ' + secde.map(secdeText).join(', ') + '.', () => secdeDone(id, secde));
   }catch(e){ toast('Kaydedilemedi, tekrar dene'); }
+}
+async function secdeDone(id, pages){
+  const a = A[id]; if(!a || !isMine(a)) return;
+  const change = {}; pages.forEach(p => { if(a.secde && a.secde[p] === false) change['secde/' + p] = true; });
+  if(!Object.keys(change).length) return;
+  try{ await update(ref(db, 'alloc/' + id), change); toast('Allah kabul etsin'); }
+  catch(e){ toast('Kaydedilemedi, tekrar dene'); }
 }
 function undoFinish(id){
   const a = A[id]; if(!a || (a.read || 0) < len(a)) return;
@@ -248,8 +279,31 @@ const askBtns = el('div', 'btns');
 const askYes = el('button', 'btn', 'Evet, okudum'), askNo = el('button', 'btn ghost', 'Hayır, okumadım'); askYes.type = askNo.type = 'button';
 askBtns.append(askYes, askNo); askBox.append(askTitle, askLabel, askTo, askBtns); ask.appendChild(askBox); document.body.appendChild(ask);
 
+// second dialog: tells about a prostration verse (onYes = null) or asks whether the prostration was done
+const sec = el('div', 'ask'); sec.hidden = true;
+const secBox = el('div', 'askbox'); secBox.setAttribute('role', 'dialog'); secBox.setAttribute('aria-modal', 'true'); secBox.setAttribute('aria-labelledby', 'secTitle');
+const secTitle = el('h2'); secTitle.id = 'secTitle';
+const secText = el('p', 'asktext'), secBtns = el('div', 'btns');
+const secYes = el('button', 'btn'), secNo = el('button', 'btn ghost', 'Henüz yapmadım'); secYes.type = secNo.type = 'button';
+secBtns.append(secYes, secNo); const secHow = el('details', 'how'), secSteps = el('ol');
+secHow.appendChild(el('summary', '', 'Tilavet secdesi nasıl yapılır?'));
+['Abdestli olmak, üstünün başının temiz ve avret yerlerinin örtülü olması şarttır.',
+ 'Tilavet secdesi niyetiyle kıbleye dönülür. Eller kaldırılmadan "Allâhüekber" denip secdeye varılır.',
+ 'Secdede üç kere "Sübhâne rabbiye\'l-a\'lâ" denir.',
+ '"Allâhüekber" denerek kalkılır. Kalkarken "Gufrâneke rabbenâ ve ileyke\'l-masîr" demek müstehaptır.'].forEach(t => secSteps.appendChild(el('li', '', t)));
+secHow.append(secSteps, el('p', '', 'Ayaktan secdeye inmek ve secdeden sonra ayağa kalkmak müstehaptır. Hemen yapmak zorunlu değildir, ama mümkünse o anda yapılması uygundur. Arabada giden kişi ima ile yapabilir.'));
+secBox.append(secTitle, secText, secHow, secBtns); sec.appendChild(secBox); document.body.appendChild(sec);
+let secOnYes = null;
+function openSecde(title, text, onYes){
+  secTitle.textContent = '۩ ' + title; secText.textContent = text; secOnYes = onYes;
+  secYes.textContent = onYes ? 'Evet, yaptım' : 'Tamam'; secNo.hidden = !onYes;
+  secHow.open = false; sec.hidden = false; secYes.focus();
+}
+secYes.addEventListener('click', () => { sec.hidden = true; if(secOnYes) secOnYes(); askIfBack(); });
+secNo.addEventListener('click', () => { sec.hidden = true; toast('Kartında hatırlatma olarak duracak'); askIfBack(); });
+
 function askIfBack(){
-  if(!reading || !wasAway || !loaded || !roundKnown || !ask.hidden || document.hidden) return;
+  if(!sec.hidden || !reading || !wasAway || !loaded || !roundKnown || !ask.hidden || document.hidden) return;
   const a = A[reading];
   if(!a || a.round !== round || (a.read || 0) >= len(a)){ setReading(null); return; } // released, finished or an old round
   if(!isMine(a)) return;
