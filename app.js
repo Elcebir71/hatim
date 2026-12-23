@@ -48,6 +48,19 @@ const isMine = a => myName() !== '' && norm(a.name) === norm(myName());
 const allocsOf = (all, r) => Object.values(all).filter(a => a && a.round === r).sort((x, y) => x.start - y.start);
 const allocs = () => allocsOf(A, round);
 
+// may this person take more pages? returns the unread count if not, otherwise 0
+// blocked while a take of more than FREE_LIMIT pages is unfinished, or while more than FREE_LIMIT pages in total are unread
+const FREE_LIMIT = 5;
+function blockedBy(all, r, name){
+  const takes = {}; let unread = 0;
+  allocsOf(all, r).filter(a => norm(a.name) === norm(name)).forEach(a => {
+    const k = String(a.id).replace(/_\d+$/, ''), t = takes[k] || (takes[k] = {size: 0, left: 0}); // one take can be split over several ranges
+    const left = Math.max(0, len(a) - (a.read || 0));
+    t.size += len(a); t.left += left; unread += left;
+  });
+  return unread > FREE_LIMIT || Object.values(takes).some(t => t.size > FREE_LIMIT && t.left > 0) ? unread : 0;
+}
+
 function pageStates(){ // 0 free, 1 taken, 2 read, 3 mine unread
   const st = new Array(TOTAL + 2).fill(0);
   allocs().forEach(a => { for(let p = a.start; p <= a.end; p++){ const read = p < a.start + (a.read || 0); st[p] = read ? 2 : (isMine(a) ? 3 : 1); } });
@@ -64,6 +77,8 @@ function freeRanges(all, r){
   return out;
 }
 
+const takeHint = $('takeBtn').closest('.card').querySelector('.hint');
+const takeHintText = 'Sayfalar sıradaki boş yerden otomatik verilir. ' + FREE_LIMIT + ' sayfadan fazla alırsan, yenisini almadan önce onları bitirmen gerekir.';
 function render(){
   const st = pageStates();
   const cls = ['s-free', 's-taken', 's-read', 's-mine'];
@@ -76,6 +91,9 @@ function render(){
   $('roundlabel').textContent = 'Hatim #' + round;
   $('st-read').textContent = read; $('st-free').textContent = free; $('st-today').textContent = Math.max(0, tp);
   $('allDone').hidden = read < TOTAL;
+  const wait = myName() ? blockedBy(A, round, myName()) : 0;
+  $('takeBtn').disabled = wait > 0;
+  takeHint.textContent = wait ? 'Önce elindeki ' + wait + ' sayfayı bitir, sonra yeni sayfa alabilirsin. Okuyamayacaksan aşağıdan "Kalanını bırak"a bas.' : takeHintText;
   renderMine(); renderPeople(rl, today); renderLog(rl);
 }
 
@@ -157,11 +175,12 @@ async function claim(){
   let want = Math.floor(Number($('count').value));
   if(!(want >= 1)){ toast('Kaç sayfa alacağını yaz'); return; }
   want = Math.min(want, TOTAL);
-  const base = rid(), r = round, ts = Date.now();
+  const base = rid(), r = round, ts = Date.now(); let wait = 0;
   try{
     // atomic: the free pages are computed inside the transaction, so two people can never get the same pages
     const res = await runTransaction(ref(db, 'alloc'), cur => {
       const all = cur || {};
+      wait = blockedBy(all, r, n); if(wait) return; // unread pages left: abort
       let left = want, i = 0; const out = Object.assign({}, all);
       for(const [s, e] of freeRanges(all, r)){
         if(left <= 0) break;
@@ -172,7 +191,7 @@ async function claim(){
       if(i === 0) return; // nothing free: abort
       return out;
     });
-    toast(res.committed ? 'Sayfalar sana verildi' : 'Boş sayfa kalmadı');
+    toast(res.committed ? 'Sayfalar sana verildi' : wait ? 'Önce elindeki ' + wait + ' sayfayı bitir' : 'Boş sayfa kalmadı');
   }catch(e){ toast('Kaydedilemedi, tekrar dene'); }
 }
 async function addPages(id, delta){
