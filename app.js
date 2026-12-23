@@ -97,6 +97,8 @@ function render(){
   renderMine(); renderPeople(rl, today); renderLog(rl);
 }
 
+// online mushaf with the same page numbers; it shows Fâtiha separately as page 0, here Fâtiha belongs to page 1
+const readUrl = p => 'https://kuran-ikerim.org/oku?sayfa=' + (p === 1 ? 0 : p);
 function renderMine(){
   const box = $('mine'); box.textContent = '';
   const list = allocs().filter(isMine);
@@ -112,6 +114,10 @@ function renderMine(){
     c.appendChild(el('div', 'sure', s1 === s2 ? 'Sure: ' + s1 : 'Başlangıç: ' + s1 + ' · Bitiş: ' + s2));
     const mb = el('div', 'mbar'); const f = el('i'); f.style.width = (r / L * 100) + '%'; mb.appendChild(f); c.appendChild(mb);
     if(!fin){
+      const next = a.start + r; // first unread page
+      const go = el('a', 'oku', '📖 Oku: ' + next + '. sayfadan ' + (r ? 'devam et' : 'başla'));
+      go.href = readUrl(next); go.target = '_blank'; go.rel = 'noopener'; c.appendChild(go);
+      go.addEventListener('click', () => startReading(a.id));
       const row = el('div', 'btns');
       [['−1', -1], ['+1', 1], ['+5', 5], ['+10', 10]].forEach(([lbl, d]) => {
         const b = el('button', 'btn sm ghost', lbl); b.type = 'button'; b.disabled = !loaded || (d < 0 && r <= 0) || (d > 0 && r >= L);
@@ -221,6 +227,51 @@ async function release(id){
   }catch(e){ toast('Kaydedilemedi, tekrar dene'); }
 }
 
+// ---- "Okudun mu?" after coming back from the online mushaf ----
+// the other site cannot tell us what was read, so we remember that "Oku" was tapped and ask on return
+const READ_KEY = 'hatim-reading';
+let roundKnown = false; // do not judge an old entry before the round number has arrived
+let reading = null, wasAway = true; // wasAway starts true: the phone may have closed and reloaded this page meanwhile
+try{ reading = localStorage.getItem(READ_KEY); }catch(e){}
+function setReading(id){
+  reading = id;
+  try{ if(id) localStorage.setItem(READ_KEY, id); else localStorage.removeItem(READ_KEY); }catch(e){}
+}
+function startReading(id){ setReading(id); wasAway = false; }
+
+const ask = el('div', 'ask'); ask.hidden = true;
+const askBox = el('div', 'askbox'); askBox.setAttribute('role', 'dialog'); askBox.setAttribute('aria-modal', 'true'); askBox.setAttribute('aria-labelledby', 'askTitle');
+const askTitle = el('h2', '', 'Okudun mu?'); askTitle.id = 'askTitle';
+const askLabel = el('label', 'lbl'); askLabel.htmlFor = 'askTo';
+const askTo = el('select', 'field'); askTo.id = 'askTo';
+const askBtns = el('div', 'btns');
+const askYes = el('button', 'btn', 'Evet, okudum'), askNo = el('button', 'btn ghost', 'Hayır, okumadım'); askYes.type = askNo.type = 'button';
+askBtns.append(askYes, askNo); askBox.append(askTitle, askLabel, askTo, askBtns); ask.appendChild(askBox); document.body.appendChild(ask);
+
+function askIfBack(){
+  if(!reading || !wasAway || !loaded || !roundKnown || !ask.hidden || document.hidden) return;
+  const a = A[reading];
+  if(!a || a.round !== round || (a.read || 0) >= len(a)){ setReading(null); return; } // released, finished or an old round
+  if(!isMine(a)) return;
+  const from = a.start + (a.read || 0);
+  askLabel.textContent = from + '. sayfadan okumaya başlamıştın. Hangi sayfanın sonuna kadar okudun?';
+  askTo.textContent = '';
+  for(let p = from; p <= a.end; p++){ const o = el('option', '', p + '. sayfa (' + (p - from + 1) + ' sayfa okudum)'); o.value = p; askTo.appendChild(o); }
+  ask.hidden = false; askYes.focus();
+}
+askYes.addEventListener('click', () => {
+  const id = reading, a = A[id], to = Number(askTo.value);
+  ask.hidden = true; setReading(null);
+  if(!a) return;
+  const d = to - a.start + 1 - (a.read || 0); // counted from the current value, so pages marked elsewhere are not added twice
+  if(d > 0) addPages(id, d);
+});
+askNo.addEventListener('click', () => { ask.hidden = true; setReading(null); });
+document.addEventListener('visibilitychange', () => { if(document.hidden) wasAway = true; else askIfBack(); });
+addEventListener('blur', () => { wasAway = true; });
+addEventListener('focus', askIfBack);
+addEventListener('pageshow', e => { if(e.persisted){ wasAway = true; askIfBack(); } });
+
 // ---- new round: old entries are ignored by round number ----
 // the reset button is only shown on the admin address (#yonetici); this hides it, it is not real security
 const syncAdmin = () => { $('adminFoot').hidden = location.hash !== '#yonetici'; };
@@ -239,7 +290,7 @@ if(String(firebaseConfig.apiKey).startsWith('PASTE')){
 }else{
   db = getDatabase(initializeApp(firebaseConfig));
   const timer = setTimeout(() => { if(!loaded) toast('Bağlantı kurulamadı. Sayfayı yenile.'); }, 10000);
-  onValue(ref(db, 'meta/round'), s => { round = s.val() || 1; render(); });
-  onValue(ref(db, 'alloc'), s => { A = s.val() || {}; loaded = true; clearTimeout(timer); render(); });
+  onValue(ref(db, 'meta/round'), s => { round = s.val() || 1; roundKnown = true; render(); askIfBack(); });
+  onValue(ref(db, 'alloc'), s => { A = s.val() || {}; loaded = true; clearTimeout(timer); render(); askIfBack(); });
   onValue(ref(db, 'log'), s => { logs = Object.values(s.val() || {}).filter(x => x && typeof x.pages === 'number'); render(); });
 }

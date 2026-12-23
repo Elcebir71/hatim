@@ -3,7 +3,7 @@
 @media(prefers-color-scheme:dark){:root{--bg:#131916;--card:#1c2520;--ink:#e8efe9;--mute:#93a398;--line:#33413a;--acc:#58b98f;--acc2:#1f3328;--mid:#35594a;--gold:#d9ac4f;--warn:#e08585}}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
-button,input{font:inherit;color:inherit}
+button,input,select{font:inherit;color:inherit}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 
 
@@ -42,12 +42,14 @@ header .sub{color:var(--mute);font-size:14px}
 
 
 .mine{border:1px solid var(--line);border-radius:12px;padding:11px;margin-top:10px}
-.mine.fin{opacity:.6}
+.mine.fin .top,.mine.fin .sure,.mine.fin .mbar{opacity:.6}
 .mine .top{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
 .mine .rng{font-weight:700}
 .mine .cnt{color:var(--mute);font-size:14px}
+.mine .sure{font-size:14px;margin-top:2px}
 .mbar{height:6px;border-radius:99px;background:var(--acc2);margin:8px 0;overflow:hidden}
 .mbar i{display:block;height:100%;background:var(--acc)}
+.oku{display:block;text-align:center;padding:9px 12px;margin-bottom:8px;border-radius:10px;border:1px solid var(--acc);background:var(--acc2);color:var(--ink);font-weight:600;font-size:14px;text-decoration:none}
 .btns{display:flex;gap:6px;flex-wrap:wrap}
 .empty{color:var(--mute);font-size:14px}
 
@@ -67,3 +69,9 @@ td.today{color:var(--acc);font-weight:700}
 .confirm button{margin:6px 4px 0}
 .toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:99px;font-size:14px;z-index:20;max-width:90%}
 .toast[hidden]{display:none}
+.ask{position:fixed;inset:0;background:rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;padding:16px;z-index:30}
+.ask[hidden]{display:none}
+.askbox{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;width:100%;max-width:400px}
+.askbox h2{font-size:18px;margin:0 0 8px}
+.askbox .btns{margin-top:14px}
+.askbox .btn{flex:1 1 140px}
