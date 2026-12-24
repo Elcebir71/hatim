@@ -104,7 +104,7 @@ function render(){
 }
 
 // online mushaf with the same page numbers; it shows Fâtiha separately as page 0, here Fâtiha belongs to page 1
-const readUrl = p => 'https://kuran-ikerim.org/oku?sayfa=' + (p === 1 ? 0 : p);
+const readUrl = p => 'https://kuran.hayrat.com.tr/kuran-oku/?sayfa=' + (p === 1 ? 0 : p);
 function addSecdeWaiting(c, a){
   secdeWaiting(a).forEach(p => {
     const w = el('div', 'secde wait'); w.appendChild(el('span', '', '۩ Tilavet secdesi bekliyor: ' + secdeText(p)));
@@ -112,6 +112,7 @@ function addSecdeWaiting(c, a){
     ok.addEventListener('click', () => secdeDone(a.id, [p])); w.appendChild(ok); c.appendChild(w);
   });
 }
+let oldOpen = false; // keeps the list open when live data redraws the page
 function renderMine(){
   const box = $('mine'); box.textContent = '';
   const list = allocs().filter(isMine);
@@ -126,6 +127,15 @@ function renderMine(){
     top.appendChild(el('span', 'total', started.reduce((n, a) => n + a.read, 0) + ' sayfa'));
     c.append(top, el('div', 'sure', 'Son okunan sure: ' + lastSurah(last.start + last.read - 1)));
     done.forEach(a => addSecdeWaiting(c, a));
+    const old = el('details', 'old'), ul = el('ul');
+    old.open = oldOpen; old.addEventListener('toggle', () => { oldOpen = old.open; });
+    old.appendChild(el('summary', '', 'Önceki sayfalarımı göster (' + done.length + ')'));
+    done.forEach(a => {
+      const li = el('li'), s1 = firstSurah(a.start), s2 = lastSurah(a.end);
+      li.append(el('b', '', a.start === a.end ? String(a.start) : a.start + '–' + a.end), el('span', '', s1 === s2 ? s1 : s1 + ' → ' + s2), el('span', 'n', len(a) + ' sayfa'));
+      ul.appendChild(li);
+    });
+    old.appendChild(ul); c.appendChild(old);
     box.appendChild(c);
   }
   list.filter(a => !done.includes(a)).forEach(a => {
@@ -142,7 +152,7 @@ function renderMine(){
     addSecdeWaiting(c, a);
     const mb = el('div', 'mbar'); const f = el('i'); f.style.width = (r / L * 100) + '%'; mb.appendChild(f); c.appendChild(mb);
     const next = a.start + r; // first unread page
-    const go = el('a', 'oku', '📖 Oku: ' + next + '. sayfadan ' + (r ? 'devam et' : 'başla'));
+    const go = el('a', 'oku', '📖 Oku / dinle: ' + next + '. sayfadan ' + (r ? 'devam et' : 'başla'));
     go.href = readUrl(next); go.target = '_blank'; go.rel = 'noopener'; c.appendChild(go);
     go.addEventListener('click', () => startReading(a.id));
     const row = el('div', 'btns');

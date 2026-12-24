@@ -112,3 +112,8 @@ header .sub{grid-area:2/1;color:#75604f;font-size:clamp(13px,calc(var(--w)*.036)
 .how ol{margin:6px 0;padding-left:22px}
 .how li{margin-bottom:5px}
 .how p{margin:6px 0 0;color:var(--mute);font-size:14px}
+.old{margin-top:8px;font-size:14px}
+.old summary{cursor:pointer;font-weight:600;color:var(--hi);padding:4px 0}
+.old ul{list-style:none;margin:4px 0 0;padding:0}
+.old li{display:grid;grid-template-columns:72px 1fr auto;gap:8px;padding:7px 0;border-top:1px solid var(--line)}
+.old .n{color:var(--mute);white-space:nowrap}
