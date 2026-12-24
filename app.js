@@ -105,48 +105,56 @@ function render(){
 
 // online mushaf with the same page numbers; it shows Fâtiha separately as page 0, here Fâtiha belongs to page 1
 const readUrl = p => 'https://kuran-ikerim.org/oku?sayfa=' + (p === 1 ? 0 : p);
+function addSecdeWaiting(c, a){
+  secdeWaiting(a).forEach(p => {
+    const w = el('div', 'secde wait'); w.appendChild(el('span', '', '۩ Tilavet secdesi bekliyor: ' + secdeText(p)));
+    const ok = el('button', 'btn sm', 'Yaptım'); ok.type = 'button'; ok.disabled = !loaded;
+    ok.addEventListener('click', () => secdeDone(a.id, [p])); w.appendChild(ok); c.appendChild(w);
+  });
+}
 function renderMine(){
   const box = $('mine'); box.textContent = '';
   const list = allocs().filter(isMine);
   if(!list.length){ box.appendChild(el('div', 'empty', myName() ? 'Henüz sayfa almadın. Yukarıdan bir sayı seç.' : 'Önce adını yaz, sonra sayfa al.')); return; }
-  list.forEach(a => {
-    const L = len(a), r = a.read || 0, fin = r >= L;
-    const c = el('div', 'mine' + (fin ? ' fin' : ''));
+  // finished pages are not listed one by one: only the total and the surah of the last page read
+  const done = list.filter(a => (a.read || 0) >= len(a));
+  if(done.length){
+    const started = list.filter(a => a.read > 0), when = a => a.readTs || a.ts || 0;
+    const last = started.reduce((x, y) => when(y) >= when(x) ? y : x);
+    const c = el('div', 'mine sum'), top = el('div', 'top');
+    top.appendChild(el('span', 'rng', 'Toplam okunan'));
+    top.appendChild(el('span', 'total', started.reduce((n, a) => n + a.read, 0) + ' sayfa'));
+    c.append(top, el('div', 'sure', 'Son okunan sure: ' + lastSurah(last.start + last.read - 1)));
+    done.forEach(a => addSecdeWaiting(c, a));
+    box.appendChild(c);
+  }
+  list.filter(a => !done.includes(a)).forEach(a => {
+    const L = len(a), r = a.read || 0;
+    const c = el('div', 'mine');
     const top = el('div', 'top');
     top.appendChild(el('span', 'rng', 'Sayfa ' + (L === 1 ? a.start : a.start + '–' + a.end)));
-    top.appendChild(el('span', 'cnt', fin ? '✓ bitti' : r + ' / ' + L + ' okundu'));
+    top.appendChild(el('span', 'cnt', r + ' / ' + L + ' okundu'));
     c.appendChild(top);
     const s1 = firstSurah(a.start), s2 = lastSurah(a.end);
     c.appendChild(el('div', 'sure', s1 === s2 ? 'Sure: ' + s1 : 'Başlangıç: ' + s1 + ' · Bitiş: ' + s2));
     const ahead = secdeIn(a.start + r, a.end);
     if(ahead.length) c.appendChild(el('div', 'secde', '۩ Secde ayeti var: ' + ahead.map(secdeText).join(', ')));
-    secdeWaiting(a).forEach(p => {
-      const w = el('div', 'secde wait'); w.appendChild(el('span', '', '۩ Tilavet secdesi bekliyor: ' + secdeText(p)));
-      const ok = el('button', 'btn sm', 'Yaptım'); ok.type = 'button'; ok.disabled = !loaded;
-      ok.addEventListener('click', () => secdeDone(a.id, [p])); w.appendChild(ok); c.appendChild(w);
-    });
+    addSecdeWaiting(c, a);
     const mb = el('div', 'mbar'); const f = el('i'); f.style.width = (r / L * 100) + '%'; mb.appendChild(f); c.appendChild(mb);
-    if(!fin){
-      const next = a.start + r; // first unread page
-      const go = el('a', 'oku', '📖 Oku: ' + next + '. sayfadan ' + (r ? 'devam et' : 'başla'));
-      go.href = readUrl(next); go.target = '_blank'; go.rel = 'noopener'; c.appendChild(go);
-      go.addEventListener('click', () => startReading(a.id));
-      const row = el('div', 'btns');
-      [['−1', -1], ['+1', 1], ['+5', 5], ['+10', 10]].forEach(([lbl, d]) => {
-        const b = el('button', 'btn sm ghost', lbl); b.type = 'button'; b.disabled = !loaded || (d < 0 && r <= 0) || (d > 0 && r >= L);
-        b.addEventListener('click', () => addPages(a.id, d)); row.appendChild(b);
-      });
-      const all = el('button', 'btn sm', 'Hepsi bitti'); all.type = 'button'; all.disabled = !loaded;
-      all.addEventListener('click', () => addPages(a.id, L - r)); row.appendChild(all);
-      const rel = el('button', 'btn sm warn', 'Kalanını bırak'); rel.type = 'button'; rel.disabled = !loaded;
-      rel.addEventListener('click', () => release(a.id)); row.appendChild(rel);
-      c.appendChild(row);
-    }else{
-      const row = el('div', 'btns');
-      const undo = el('button', 'btn sm ghost', '↩ Geri al'); undo.type = 'button'; undo.disabled = !loaded;
-      undo.addEventListener('click', () => undoFinish(a.id)); row.appendChild(undo);
-      c.appendChild(row);
-    }
+    const next = a.start + r; // first unread page
+    const go = el('a', 'oku', '📖 Oku: ' + next + '. sayfadan ' + (r ? 'devam et' : 'başla'));
+    go.href = readUrl(next); go.target = '_blank'; go.rel = 'noopener'; c.appendChild(go);
+    go.addEventListener('click', () => startReading(a.id));
+    const row = el('div', 'btns');
+    [['−1', -1], ['+1', 1], ['+5', 5], ['+10', 10]].forEach(([lbl, d]) => {
+      const b = el('button', 'btn sm ghost', lbl); b.type = 'button'; b.disabled = !loaded || (d < 0 && r <= 0) || (d > 0 && r >= L);
+      b.addEventListener('click', () => d > 1 && r + d >= L ? confirmFinish(a.id) : addPages(a.id, d)); row.appendChild(b);
+    });
+    const all = el('button', 'btn sm', 'Hepsi bitti'); all.type = 'button'; all.disabled = !loaded;
+    all.addEventListener('click', () => confirmFinish(a.id)); row.appendChild(all);
+    const rel = el('button', 'btn sm warn', 'Kalanını bırak'); rel.type = 'button'; rel.disabled = !loaded;
+    rel.addEventListener('click', () => release(a.id)); row.appendChild(rel);
+    c.appendChild(row);
     box.appendChild(c);
   });
 }
@@ -223,15 +231,14 @@ async function addPages(id, delta){
   const next = Math.max(0, Math.min(len(a), (a.read || 0) + delta)), d = next - (a.read || 0);
   if(!d) return;
   try{
-    // prev: the count before the finishing step, so "Geri al" can return to it
-    const change = {read: next, prev: next >= len(a) ? (a.read || 0) : null};
+    const change = {read: next};
+    if(d > 0) change.readTs = Date.now(); // used to find the last page read
     const secde = d > 0 ? secdeIn(a.start + next - d, a.start + next - 1) : []; // prostration pages read in this step
     secde.forEach(p => { change['secde/' + p] = false; });
     if(d < 0) secdeIn(a.start + next, a.end).forEach(p => { change['secde/' + p] = null; }); // unread again: forget the answer
     await update(ref(db, 'alloc/' + id), change);
     await set(ref(db, 'log/' + rid()), {name: a.name, pages: d, date: todayStr(), round, ts: Date.now()});
     if(next >= len(a)) toast('Bitti, Allah kabul etsin');
-    else if(a.read >= len(a)) toast('Geri alındı');
     if(secde.length) openSecde('Tilavet secdesi yaptın mı?', 'Okuduğun yerde secde ayeti vardı: ' + secde.map(secdeText).join(', ') + '.', () => secdeDone(id, secde));
   }catch(e){ toast('Kaydedilemedi, tekrar dene'); }
 }
@@ -241,12 +248,6 @@ async function secdeDone(id, pages){
   if(!Object.keys(change).length) return;
   try{ await update(ref(db, 'alloc/' + id), change); toast('Allah kabul etsin'); }
   catch(e){ toast('Kaydedilemedi, tekrar dene'); }
-}
-function undoFinish(id){
-  const a = A[id]; if(!a || (a.read || 0) < len(a)) return;
-  // no prev (finished before this feature, or by releasing the rest): step back one page
-  const back = typeof a.prev === 'number' && a.prev < len(a) ? a.prev : len(a) - 1;
-  return addPages(id, back - a.read);
 }
 async function release(id){
   const a = A[id]; if(!a || !isMine(a)) return;
@@ -292,14 +293,25 @@ secHow.appendChild(el('summary', '', 'Tilavet secdesi nasıl yapılır?'));
  '"Allâhüekber" denerek kalkılır. Kalkarken "Gufrâneke rabbenâ ve ileyke\'l-masîr" demek müstehaptır.'].forEach(t => secSteps.appendChild(el('li', '', t)));
 secHow.append(secSteps, el('p', '', 'Ayaktan secdeye inmek ve secdeden sonra ayağa kalkmak müstehaptır. Hemen yapmak zorunlu değildir, ama mümkünse o anda yapılması uygundur. Arabada giden kişi ima ile yapabilir.'));
 secBox.append(secTitle, secText, secHow, secBtns); sec.appendChild(secBox); document.body.appendChild(sec);
-let secOnYes = null;
+let secOnYes = null, secOnNo = null;
 function openSecde(title, text, onYes){
   secTitle.textContent = '۩ ' + title; secText.textContent = text; secOnYes = onYes;
-  secYes.textContent = onYes ? 'Evet, yaptım' : 'Tamam'; secNo.hidden = !onYes;
+  secYes.textContent = onYes ? 'Evet, yaptım' : 'Tamam'; secNo.hidden = !onYes; secNo.textContent = 'Henüz yapmadım'; secHow.hidden = false;
+  secOnNo = () => toast('Kartında hatırlatma olarak duracak');
   secHow.open = false; sec.hidden = false; secYes.focus();
 }
 secYes.addEventListener('click', () => { sec.hidden = true; if(secOnYes) secOnYes(); askIfBack(); });
-secNo.addEventListener('click', () => { sec.hidden = true; toast('Kartında hatırlatma olarak duracak'); askIfBack(); });
+secNo.addEventListener('click', () => { sec.hidden = true; if(secOnNo) secOnNo(); askIfBack(); });
+// finishing cannot be undone, so ask first (same dialog, other texts)
+function confirmFinish(id){
+  const a = A[id]; if(!a || !isMine(a)) return;
+  const from = a.start + (a.read || 0), n = a.end - from + 1; if(n < 1) return;
+  secTitle.textContent = 'Hepsini okudun mu?';
+  secText.textContent = (n === 1 ? from + '. sayfa' : from + '–' + a.end + ' arası ' + n + ' sayfa') + ' okundu olarak işaretlenecek. Bu sonradan geri alınamaz.';
+  secHow.hidden = true; secNo.hidden = false; secYes.textContent = 'Evet, okudum'; secNo.textContent = 'Vazgeç'; secOnNo = null;
+  secOnYes = () => { const b = A[id]; if(b) addPages(id, a.end - b.start + 1 - (b.read || 0)); };
+  sec.hidden = false; secNo.focus();
+}
 
 function askIfBack(){
   if(!sec.hidden || !reading || !wasAway || !loaded || !roundKnown || !ask.hidden || document.hidden) return;
