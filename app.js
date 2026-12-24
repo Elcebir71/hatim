@@ -93,15 +93,14 @@ function render(){
   let p = 1;
   while(p <= TOTAL){ let q = p; while(q + 1 <= TOTAL && st[q + 1] === st[p]) q++; const seg = el('i', cls[st[p]]); seg.style.width = ((q - p + 1) / TOTAL * 100) + '%'; strip.appendChild(seg); p = q + 1; }
   let read = 0, free = 0; for(let i = 1; i <= TOTAL; i++){ if(st[i] === 2) read++; if(st[i] === 0) free++; }
-  const today = todayStr(), rl = logs.filter(l => l.round === round);
-  const tp = rl.filter(l => l.date === today).reduce((a, l) => a + l.pages, 0);
+  const rl = logs.filter(l => l.round === round);
   $('roundlabel').textContent = 'Hatim #' + round;
-  $('st-read').textContent = read; $('st-free').textContent = free; $('st-today').textContent = Math.max(0, tp);
+  $('st-read').textContent = read; $('st-free').textContent = free; $('st-left').textContent = TOTAL - read - free; // taken but not read yet
   $('allDone').hidden = read < TOTAL;
   const wait = myName() ? blockedBy(A, round, myName()) : 0;
   $('takeBtn').disabled = wait > 0;
   takeHint.textContent = wait ? 'Önce elindeki ' + wait + ' sayfayı bitir, sonra yeni sayfa alabilirsin. Okuyamayacaksan aşağıdan "Kalanını bırak"a bas.' : takeHintText;
-  renderMine(); renderPeople(rl, today); renderLog(rl);
+  renderMine(); renderPeople(); renderLog(rl);
 }
 
 // online mushaf with the same page numbers; it shows Fâtiha separately as page 0, here Fâtiha belongs to page 1
@@ -152,22 +151,22 @@ function renderMine(){
   });
 }
 
-function renderPeople(rl, today){
+function renderPeople(){
   const people = new Map();
-  const get = name => { const k = norm(name); if(!people.has(k)) people.set(k, {name, got: 0, read: 0, today: 0}); return people.get(k); };
+  const get = name => { const k = norm(name); if(!people.has(k)) people.set(k, {name, got: 0, read: 0}); return people.get(k); };
   allocs().forEach(a => { const p = get(a.name); p.got += len(a); p.read += a.read || 0; });
-  rl.forEach(l => { if(l.date === today) get(l.name).today += l.pages; });
   const box = $('people'); box.textContent = '';
   if(!people.size){ box.appendChild(el('div', 'empty', 'Henüz kimse sayfa almadı. İlk alan sen ol.')); return; }
   const tb = el('table'), hr = el('tr');
-  [['İsim', ''], ['Aldığı', 'n'], ['Okuduğu', 'n'], ['Bugün', 'n']].forEach(([x, c]) => hr.appendChild(el('th', c, x)));
+  [['İsim', ''], ['Aldığı', 'n'], ['Okuduğu', 'n'], ['Okunacak', 'n']].forEach(([x, c]) => hr.appendChild(el('th', c, x)));
   tb.appendChild(hr);
   [...people.values()].sort((a, b) => b.read - a.read).forEach(p => {
     const r = el('tr');
     r.appendChild(el('td', '', p.name));
     r.appendChild(el('td', 'n', String(p.got)));
     r.appendChild(el('td', 'n', String(p.read)));
-    r.appendChild(el('td', 'n' + (p.today > 0 ? ' today' : ''), p.today > 0 ? '+' + p.today : '0'));
+    const left = p.got - p.read;
+    r.appendChild(el('td', 'n' + (left > 0 ? ' todo' : ''), String(left)));
     tb.appendChild(r);
   });
   box.appendChild(tb);
@@ -327,8 +326,8 @@ addEventListener('focus', askIfBack);
 addEventListener('pageshow', e => { if(e.persisted){ wasAway = true; askIfBack(); } });
 
 // ---- new round: old entries are ignored by round number ----
-// the reset button is only shown on the admin address (#yonetici); this hides it, it is not real security
-const syncAdmin = () => { $('adminFoot').hidden = location.hash !== '#yonetici'; };
+// the reset button and the activity log are only shown on the admin address (#yonetici); this hides them, it is not real security
+const syncAdmin = () => { $('adminFoot').hidden = $('logCard').hidden = location.hash !== '#yonetici'; };
 syncAdmin(); addEventListener('hashchange', syncAdmin);
 $('resetBtn').addEventListener('click', () => { $('resetConfirm').hidden = false; });
 $('resetNo').addEventListener('click', () => { $('resetConfirm').hidden = true; });

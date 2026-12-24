@@ -1,6 +1,6 @@
 
-:root{--bg:#f7f0e3;--card:#fffaf0;--ink:#2b1a1a;--mute:#75604f;--line:#dcc99f;--acc:#74182a;--acc2:#f1e2cb;--mid:#c9a9a0;--gold:#c8973a;--warn:#a3332c;--hi:#74182a;--around:#dccba8}
-@media(prefers-color-scheme:dark){:root{--bg:#1a1214;--card:#251a1c;--ink:#f3e8d6;--mute:#bba58c;--line:#5a4429;--acc:#92283b;--acc2:#3a2624;--mid:#6d4a4a;--gold:#d3a448;--warn:#ee9a8c;--hi:#e6bd6a;--around:#120c0e}}
+:root{--bg:#f7f0e3;--card:#fffaf0;--ink:#2b1a1a;--mute:#75604f;--line:#dcc99f;--acc:#74182a;--acc2:#f1e2cb;--mid:#c9a9a0;--gold:#c8973a;--warn:#a3332c;--read:#2f7552;--todo:#d3302a;--todotext:#c3241f;--hi:#74182a;--around:#dccba8}
+@media(prefers-color-scheme:dark){:root{--bg:#1a1214;--card:#251a1c;--ink:#f3e8d6;--mute:#bba58c;--line:#5a4429;--acc:#92283b;--acc2:#3a2624;--mid:#6d4a4a;--gold:#d3a448;--warn:#ee9a8c;--read:#4fa57a;--todo:#dd4a40;--todotext:#ff8075;--hi:#e6bd6a;--around:#120c0e}}
 *{box-sizing:border-box}
 body{margin:0;background:var(--around);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
 button,input,select{font:inherit;color:inherit}
@@ -13,14 +13,15 @@ header h1{font-size:22px;margin:0 0 2px}
 header .sub{color:var(--mute);font-size:14px}
 .strip{display:flex;height:16px;border-radius:99px;overflow:hidden;background:var(--acc2);border:1px solid var(--line);margin:14px 0 6px}
 .strip i{display:block;height:100%}
-.strip .s-read{background:var(--acc)}
+.strip .s-read{background:var(--read)}
 .strip .s-mine{background:var(--gold)}
-.strip .s-taken{background:var(--mid)}
+.strip .s-taken{background:var(--todo)}
 .strip .s-free{background:transparent}
 .legend{display:flex;gap:12px;flex-wrap:wrap;justify-content:center;font-size:12px;color:var(--mute);margin-bottom:8px}
 .legend i{display:inline-block;width:11px;height:11px;border-radius:3px;vertical-align:-1px;margin-right:4px;border:1px solid var(--line)}
 .stats{display:flex;justify-content:space-between;font-size:14px;color:var(--mute)}
 .stats b{color:var(--ink)}
+.stats b.todo{color:var(--todotext)}
 .banner{margin-top:12px;padding:12px;border-radius:12px;background:var(--acc2);border:1px solid var(--acc);text-align:center;font-weight:600}
 
 
@@ -50,8 +51,8 @@ header .sub{color:var(--mute);font-size:14px}
 .mine .rng{font-weight:700}
 .mine .cnt{color:var(--mute);font-size:14px}
 .mine .sure{font-size:14px;margin-top:2px}
-.mbar{height:6px;border-radius:99px;background:var(--acc2);margin:8px 0;overflow:hidden}
-.mbar i{display:block;height:100%;background:var(--acc)}
+.mbar{height:6px;border-radius:99px;background:var(--todo);margin:8px 0;overflow:hidden}
+.mbar i{display:block;height:100%;background:var(--read)}
 .oku{display:block;text-align:center;padding:9px 12px;margin-bottom:8px;border-radius:10px;border:1px solid var(--acc);background:var(--acc2);color:var(--ink);font-weight:600;font-size:14px;text-decoration:none}
 .btns{display:flex;gap:6px;flex-wrap:wrap}
 .empty{color:var(--mute);font-size:14px}
@@ -61,7 +62,7 @@ table{width:100%;border-collapse:collapse;font-size:14px}
 th{font-weight:600;color:var(--mute);text-align:left;font-size:12px;padding:0 4px 6px}
 td{padding:7px 4px;border-top:1px solid var(--line)}
 th.n,td.n{text-align:right}
-td.today{color:var(--hi);font-weight:700}
+td.todo{color:var(--todotext);font-weight:700}
 .log{list-style:none;margin:0;padding:0;font-size:14px}
 .log li{padding:7px 0;border-top:1px solid var(--line);display:flex;justify-content:space-between;gap:8px}
 .log li:first-child{border-top:0}

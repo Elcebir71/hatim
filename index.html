@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Ortak Hatim Takibi</title>
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=24">
 </head>
 <body>
 <div class="wrap">
@@ -12,8 +12,8 @@
   <h1>Ortak Hatim</h1>
   <div class="sub" id="roundlabel">Hatim #1</div>
   <div class="strip" id="strip"></div>
-  <div class="legend"><span><i style="background:var(--acc)"></i>okundu</span><span><i style="background:var(--gold)"></i>benim, okunacak</span><span><i style="background:var(--mid)"></i>alınmış</span><span><i></i>boş</span></div>
-  <div class="stats"><span>Okunan <b id="st-read">0</b>/604</span><span>Boş <b id="st-free">604</b></span><span>Bugün <b id="st-today">0</b></span></div>
+  <div class="legend"><span><i style="background:var(--read)"></i>okundu</span><span><i style="background:var(--gold)"></i>benim, okunacak</span><span><i style="background:var(--todo)"></i>okunacak</span><span><i></i>boş</span></div>
+  <div class="stats"><span>Okunan <b id="st-read">0</b>/604</span><span>Boş <b id="st-free">604</b></span><span>Okunacak <b class="todo" id="st-left">0</b></span></div>
   <div class="banner" id="allDone" hidden>Hatim tamamlandı. Allah kabul etsin 🤲</div>
 </header>
 
@@ -41,7 +41,7 @@
   <h2>Katılımcılar</h2>
   <div id="people"></div>
 </section>
-<section class="card">
+<section class="card" id="logCard" hidden>
   <h2>Son hareketler</h2>
   <ul class="log" id="log"></ul>
 </section>
@@ -55,6 +55,6 @@
 </div>
 </div>
 <div class="toast" id="toast" hidden></div>
-<script type="module" src="app.js"></script>
+<script type="module" src="app.js?v=24"></script>
 </body>
 </html>
